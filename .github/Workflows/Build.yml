@@ -1,0 +1,149 @@
+name: Build MindView APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: 'temurin', java-version: '17' }
+      - uses: android-actions/setup-android@v3
+
+      - name: Generate Project Files
+        run: |
+          mkdir -p app/src/main/res/values
+          mkdir -p app/src/main/res/xml
+          mkdir -p app/src/main/res/mipmap-anydpi-v26
+          mkdir -p app/src/main/java/com/mindview/animator/di
+          mkdir -p app/src/main/java/com/mindview/animator/data/model
+          mkdir -p app/src/main/java/com/mindview/animator/data/db
+          mkdir -p app/src/main/java/com/mindview/animator/ui/theme
+          mkdir -p app/src/main/java/com/mindview/animator/ui/nav
+          mkdir -p app/src/main/java/com/mindview/animator/ui/home
+          mkdir -p app/src/main/java/com/mindview/animator/ui/projects
+          
+          cat << 'EOF' > settings.gradle.kts
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
+          rootProject.name = "MindViewAnimator"
+          include(":app")
+          EOF
+          
+          cat << 'EOF' > build.gradle.kts
+          plugins {
+              id("com.android.application") version "8.5.2" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+              id("com.google.devtools.ksp") version "1.9.24-1.0.20" apply false
+              id("com.google.dagger.hilt.android") version "2.51.1" apply false
+          }
+          EOF
+          
+          cat << 'EOF' > gradle.properties
+          org.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          kotlin.code.style=official
+          EOF
+          
+          cat << 'EOF' > app/build.gradle.kts
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+              id("com.google.devtools.ksp")
+              id("com.google.dagger.hilt.android")
+          }
+          android {
+              namespace = "com.mindview.animator"
+              compileSdk = 34
+              defaultConfig { applicationId = "com.mindview.animator"; minSdk = 26; targetSdk = 34 }
+              compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+              kotlinOptions { jvmTarget = "17" }
+              buildFeatures { compose = true }
+              composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
+          }
+          dependencies {
+              val composeBom = platform("androidx.compose:compose-bom:2024.06.00")
+              implementation(composeBom)
+              implementation("androidx.compose.ui:ui")
+              implementation("androidx.compose.material3:material3")
+              implementation("androidx.activity:activity-compose:1.9.0")
+              implementation("androidx.navigation:navigation-compose:2.7.7")
+              implementation("com.google.dagger:hilt-android:2.51.1")
+              ksp("com.google.dagger:hilt-compiler:2.51.1")
+              implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
+              implementation("androidx.room:room-runtime:2.6.1")
+              implementation("androidx.room:room-ktx:2.6.1")
+              ksp("androidx.room:room-compiler:2.6.1")
+          }
+          EOF
+          
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application android:name=".MindViewApp" android:label="MindView Animator" android:theme="@style/Theme.MindViewAnimator">
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+          
+          cat << 'EOF' > app/src/main/res/values/themes.xml
+          <resources>
+              <style name="Theme.MindViewAnimator" parent="android:Theme.Material.NoActionBar">
+                  <item name="android:statusBarColor">#0B0D12</item>
+              </style>
+          </resources>
+          EOF
+          
+          cat << 'EOF' > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@android:color/black"/>
+              <foreground android:drawable="@android:color/holo_orange_dark"/>
+          </adaptive-icon>
+          EOF
+          
+          cat << 'EOF' > app/src/main/java/com/mindview/animator/MindViewApp.kt
+          package com.mindview.animator
+          import android.app.Application
+          import dagger.hilt.android.HiltAndroidApp
+          @HiltAndroidApp
+          class MindViewApp : Application()
+          EOF
+          
+          cat << 'EOF' > app/src/main/java/com/mindview/animator/MainActivity.kt
+          package com.mindview.animator
+          import android.os.Bundle
+          import androidx.activity.ComponentActivity
+          import androidx.activity.compose.setContent
+          import androidx.compose.material3.Surface
+          import androidx.compose.material3.Text
+          import dagger.hilt.android.AndroidEntryPoint
+          @AndroidEntryPoint
+          class MainActivity : ComponentActivity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContent { Surface { Text("MindView Animator is Working!") } }
+              }
+          }
+          EOF
+
+      - name: Generate Gradle Wrapper
+        run: gradle wrapper --gradle-version 8.7
+
+      - name: Build APK
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MindView-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
